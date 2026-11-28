@@ -1,6 +1,7 @@
 // ตั้งค่า ID ต่างๆ (แก้ให้ตรงกับของคุณ)
-var SHEET_ID = '1wBbN1127iViI_0pXZU2RUoVeuSxQfZsI0qoIgxaaO4s'; // ไอดีของ Google Sheet
-var SHEET_NAME = 'DATABASE TARGET'; // ชื่อแท็บของ Sheet
+var SHEET_ID = '1wBbN1127iViI_0pXZU2RUoVeuSxQfZsI0qoIgxaaO4s'; // ไอดีของ Google Sheet (PM All)
+var SPREADSHEET_NAME = 'PM All'; // ชื่อไฟล์ Google Sheet
+var SHEET_NAME = 'CM Record'; // ชื่อแท็บของ Sheet
 
 // ชื่อโฟลเดอร์ที่ต้องการให้ระบบสร้างอัตโนมัติใน Google Drive (เปลี่ยนชื่อได้ตามต้องการ)
 var MAIN_FOLDER_NAME = 'SmartService_Images';
@@ -50,6 +51,65 @@ function getOrCreateFolder(folderName) {
   }
 }
 
+// ค้นหาไฟล์ Google Sheet เป้าหมาย (ใช้ SHEET_ID เป็นหลัก และค้นหาไฟล์ชื่อ PM All หากชื่อไฟล์ไม่ตรงหรือเปิดไม่ได้)
+function getTargetSpreadsheet() {
+  var ss = null;
+  if (SHEET_ID) {
+    try {
+      ss = SpreadsheetApp.openById(SHEET_ID);
+      if (ss && ss.getName().trim().toLowerCase() === SPREADSHEET_NAME.trim().toLowerCase()) {
+        return ss;
+      }
+    } catch (err) {
+      Logger.log('openById failed: ' + err.message);
+    }
+  }
+
+  if (SPREADSHEET_NAME) {
+    var files = DriveApp.getFilesByName(SPREADSHEET_NAME);
+    while (files.hasNext()) {
+      var file = files.next();
+      if (file.getMimeType() === MimeType.GOOGLE_SHEETS) {
+        return SpreadsheetApp.openById(file.getId());
+      }
+    }
+  }
+
+  return ss;
+}
+
+// ค้นหาแท็บชีตที่ต้องการ (รองรับการเผลอใส่เว้นวรรค/ตัวพิมพ์เล็กใหญ่ และสร้างใหม่อัตโนมัติถ้ายังไม่มี)
+function getTargetSheet(ss, targetName) {
+  var sheet = ss.getSheetByName(targetName);
+  if (sheet) return sheet;
+
+  var normalizedTarget = String(targetName || '').trim().toLowerCase();
+  var sheets = ss.getSheets();
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].getName().trim().toLowerCase() === normalizedTarget) {
+      return sheets[i];
+    }
+  }
+
+  var newSheet = ss.insertSheet(targetName);
+  newSheet.appendRow([
+    'Hospital',
+    'Contact Name',
+    'Contact Phone',
+    'Equipment',
+    'Problem',
+    'Image URL',
+    '',
+    '',
+    'Report Date',
+    'Engineer',
+    'Serial Number',
+    'IB Date',
+    'Expiry Date'
+  ]);
+  return newSheet;
+}
+
 function saveData(obj) {
   try {
     var imageUrl = "-";
@@ -71,7 +131,11 @@ function saveData(obj) {
       imageUrl = file.getUrl();
     }
 
-    var sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName(SHEET_NAME);
+    var ss = getTargetSpreadsheet();
+    if (!ss) {
+      throw new Error('ไม่พบไฟล์ Google Sheet "' + SPREADSHEET_NAME + '" หรือ SHEET_ID ไม่ถูกต้อง');
+    }
+    var sheet = getTargetSheet(ss, SHEET_NAME);
     
     // จัดเรียงข้อมูลตามคอลัมน์ที่กำหนด
     var rowData = [

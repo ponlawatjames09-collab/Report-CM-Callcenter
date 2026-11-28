@@ -232,7 +232,7 @@
       btn.disabled = true;
       btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>กำลังส่งข้อมูล...</span>';
       statusBox.className = 'status';
-      statusBox.style.display = 'none';
+      statusBox.textContent = '';
 
       try {
         const fileInput = document.getElementById('imageFile');
