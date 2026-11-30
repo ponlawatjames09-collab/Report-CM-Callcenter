@@ -3,7 +3,8 @@ var SHEET_ID = '1wBbN1127iViI_0pXZU2RUoVeuSxQfZsI0qoIgxaaO4s'; // ไอดี�
 var SPREADSHEET_NAME = 'PM All'; // ชื่อไฟล์ Google Sheet
 var SHEET_NAME = 'CM Record'; // ชื่อแท็บของ Sheet
 
-// ชื่อโฟลเดอร์ที่ต้องการให้ระบบสร้างอัตโนมัติใน Google Drive (เปลี่ยนชื่อได้ตามต้องการ)
+// โฟลเดอร์ Google Drive สำหรับเก็บรูปภาพ (SmartService_Images)
+var MAIN_FOLDER_ID = '1D63gZYe2e5NYI1JkXLZcOq9b97LPyRVF';
 var MAIN_FOLDER_NAME = 'SmartService_Images';
 
 // ตั้งค่าสำหรับ LINE OA (Messaging API)
@@ -41,8 +42,19 @@ function doPost(e) {
   }
 }
 
-// ฟังก์ชันสำหรับค้นหาหรือสร้างโฟลเดอร์
-function getOrCreateFolder(folderName) {
+// ฟังก์ชันสำหรับเปิดโฟลเดอร์เป้าหมายตาม ID (และค้นหา/สร้างตามชื่อเป็นตัวสำรอง)
+function getOrCreateFolder(folderName, folderId) {
+  if (folderId) {
+    try {
+      var targetFolder = DriveApp.getFolderById(folderId);
+      if (targetFolder) {
+        return targetFolder;
+      }
+    } catch (err) {
+      Logger.log('getFolderById failed: ' + err.message);
+    }
+  }
+
   var folders = DriveApp.getFoldersByName(folderName);
   if (folders.hasNext()) {
     return folders.next(); // ถ้ามีโฟลเดอร์ชื่อนี้อยู่แล้ว ให้ใช้งานต่อได้เลย
@@ -114,20 +126,23 @@ function saveData(obj) {
   try {
     var imageUrl = "-";
     
-    // จัดการอัปโหลดไฟล์รูปลง Google Drive (ใช้ระบบสร้างโฟลเดอร์อัตโนมัติ)
+    // จัดการอัปโหลดไฟล์รูปลง Google Drive ตาม Folder ID ที่กำหนด
     if (obj.imageFile && obj.imageFile.data) {
-      // เรียกใช้ฟังก์ชันค้นหาหรือสร้างโฟลเดอร์
-      var folder = getOrCreateFolder(MAIN_FOLDER_NAME);
-      
+      var folder = getOrCreateFolder(MAIN_FOLDER_NAME, MAIN_FOLDER_ID);
+
       var contentType = obj.imageFile.type || 'image/jpeg';
-      var bytes = Utilities.base64Decode(obj.imageFile.data);
-      
-      // สามารถตั้งชื่อไฟล์รูปใหม่ให้มีวันที่หรือ Serial Number กำกับได้ (ตัวอย่างนี้ใช้ชื่อเดิมที่อัปโหลดมา)
+      var base64String = String(obj.imageFile.data).replace(/^data:[^;]+;base64,/, '');
+      var bytes = Utilities.base64Decode(base64String);
+
       var fileName = obj.imageFile.name || ('repair_' + new Date().getTime() + '.jpg');
       var blob = Utilities.newBlob(bytes, contentType, fileName);
-      
+
       var file = folder.createFile(blob);
-      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      try {
+        file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      } catch (shareErr) {
+        Logger.log('setSharing warning: ' + shareErr.message);
+      }
       imageUrl = file.getUrl();
     }
 
